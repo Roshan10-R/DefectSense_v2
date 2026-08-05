@@ -1,0 +1,65 @@
+# ======================
+# Node
+# ======================
+node_modules/
+dist/
+npm-debug.log*
+
+# ======================
+# Python
+# ======================
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.venv/
+venv/
+env/
+myenv/
+
+# ======================
+# Environment
+# ======================
+.env
+.env.*
+!.env.example
+
+# ======================
+# Uploads
+# ======================
+uploads/
+
+# ======================
+# Models
+# ======================
+*.pt
+*.pth
+
+
+# If you need the ONNX model for deployment,
+# remove the above line and keep only:
+# !python-inference/models/best.onnx
+
+# ======================
+# IDE
+# ======================
+.vscode/
+.idea/
+
+# ======================
+# OS
+# ======================
+.DS_Store
+Thumbs.db
+
+# ======================
+# Logs
+# ======================
+logs/
+*.log
+
+# ======================
+# Build
+# ======================
+build/
+coverage/
