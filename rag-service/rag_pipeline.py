@@ -1,17 +1,19 @@
 import os
 import json
-import numpy as np
-import faiss
+import math
+import re
+from collections import Counter
 from pathlib import Path
-from sentence_transformers import SentenceTransformer
 from groq import Groq
 from typing import List, Dict, Any
 
 
 class RAGPipeline:
     def __init__(self, knowledge_base_dir: str):
-        print("Loading embedding model (all-MiniLM-L6-v2)...")
-        self.embedder = SentenceTransformer("all-MiniLM-L6-v2")
+        self.keyword = os.getenv("RAG_RETRIEVAL", "semantic") == "keyword"
+        if not self.keyword:
+            from sentence_transformers import SentenceTransformer
+            self.embedder = SentenceTransformer("all-MiniLM-L6-v2")
         self.groq_client = Groq(api_key=os.environ.get("GROQ_API_KEY"))
         self.groq_model = "llama-3.3-70b-versatile"
         self.documents: List[Dict] = []
@@ -37,15 +39,25 @@ class RAGPipeline:
         kb_path = Path(kb_dir)
         files = list(kb_path.glob("*.md"))
         if not files:
-            print(f"WARNING: No markdown files found in {kb_dir}")
-            return
+            raise RuntimeError("Missing knowledge base")
 
-        for f in files:
+        for f in sorted(files):
             content = f.read_text(encoding="utf-8")
             chunks = self._chunk_text(content)
             for chunk in chunks:
                 self.documents.append({"text": chunk, "source": f.name})
 
+        if not self.documents:
+            raise RuntimeError("Empty knowledge base")
+        if self.keyword:
+            self.terms = [Counter(self._tokens(d["source"][:-3] + " " + d["text"]))
+                          for d in self.documents]
+            self.df = Counter(t for row in self.terms for t in row)
+            self.avg_len = sum(sum(row.values()) for row in self.terms) / len(self.terms)
+            return
+
+        import numpy as np
+        import faiss
         print(f"Embedding {len(self.documents)} chunks from {len(files)} documents...")
         texts = [d["text"] for d in self.documents]
         embeddings = self.embedder.encode(texts, show_progress_bar=True, batch_size=32)
@@ -57,7 +69,25 @@ class RAGPipeline:
         self.index.add(embeddings)
         print(f"FAISS index ready: {len(self.documents)} chunks, {dim}-dim embeddings")
 
+    @staticmethod
+    def _tokens(text):
+        return re.findall(r"[a-z0-9]+", text.lower())
+
     def retrieve(self, query: str, top_k: int = 4) -> List[Dict]:
+        if self.keyword:
+            # BM25 with k1=1.2 and b=0.75
+            terms = set(self._tokens(query))
+            results = []
+            for doc, row in zip(self.documents, self.terms):
+                norm = 1.2 * (0.25 + 0.75 * sum(row.values()) / self.avg_len)
+                score = sum(math.log((len(self.terms) + 1) / (self.df[t] + 0.5))
+                            * row[t] * 2.2 / (row[t] + norm) for t in terms if t in row)
+                if score:
+                    results.append({**doc, "score": score})
+            return sorted(results, key=lambda d: -d["score"])[:top_k]
+
+        import numpy as np
+        import faiss
         if self.index is None or len(self.documents) == 0:
             return []
         query_emb = self.embedder.encode([query]).astype(np.float32)

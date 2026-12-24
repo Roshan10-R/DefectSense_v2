@@ -1,6 +1,12 @@
 import axios from "axios";
 
-const RAG_URL = process.env.RAG_URL || "http://localhost:8002";
+const rag = axios.create({
+  baseURL: process.env.RAG_URL || "http://localhost:8002",
+  headers: process.env.RAG_SERVICE_KEY
+    ? { Authorization: "Bearer " + process.env.RAG_SERVICE_KEY }
+    : {},
+  maxRedirects: 0,
+});
 
 interface Detection {
   defect_class: string;
@@ -17,7 +23,7 @@ export async function explainDetection(
   detections: Detection[],
   inference_time_ms: number
 ): Promise<string> {
-  const { data } = await axios.post(`${RAG_URL}/explain`, {
+  const { data } = await rag.post("/explain", {
     detections,
     inference_time_ms,
   });
@@ -29,7 +35,7 @@ export async function chatWithRAG(
   conversationHistory: ChatMessage[],
   dbStats?: object
 ): Promise<string> {
-  const { data } = await axios.post(`${RAG_URL}/chat`, {
+  const { data } = await rag.post("/chat", {
     message,
     conversation_history: conversationHistory,
     db_stats: dbStats ?? null,
