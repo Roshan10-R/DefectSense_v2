@@ -8,4 +8,4 @@ RUN pip install --no-cache-dir -r requirements-inference.txt
 COPY python-inference/ ./python-inference/
 COPY runs/ ./runs/
 EXPOSE 8001
-CMD ["uvicorn", "python-inference.inference_server:app", "--host", "0.0.0.0", "--port", "8001"]
+CMD ["sh", "-c", "exec uvicorn python-inference.inference_server:app --host 0.0.0.0 --port ${PORT:-8001}"]
