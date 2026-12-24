@@ -15,10 +15,18 @@ class RAGPipeline:
             from sentence_transformers import SentenceTransformer
             self.embedder = SentenceTransformer("all-MiniLM-L6-v2")
         self.groq_client = Groq(api_key=os.environ.get("GROQ_API_KEY"))
-        self.groq_model = "llama-3.3-70b-versatile"
+        self.groq_model = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
         self.documents: List[Dict] = []
         self.index = None
         self._build_index(knowledge_base_dir)
+
+    def _complete(self, **kwargs):
+        try:
+            return self.groq_client.chat.completions.create(**kwargs)
+        except Exception as exc:
+            print("Groq request failed:", type(exc).__name__,
+                  getattr(exc, "status_code", None), getattr(exc, "code", None), flush=True)
+            raise
 
     def _chunk_text(self, text: str, chunk_size: int = 400, overlap: int = 50) -> List[str]:
         paragraphs = [p.strip() for p in text.split("\n\n") if p.strip()]
@@ -145,10 +153,11 @@ Provide a concise expert explanation (3-5 sentences) covering:
 
 Be specific, professional, and actionable. Do not repeat the raw numbers."""
 
-        response = self.groq_client.chat.completions.create(
+        response = self._complete(
             model=self.groq_model,
             messages=[{"role": "user", "content": prompt}],
-            max_tokens=350,
+            max_completion_tokens=1536,
+            **({"reasoning_effort": "low"} if self.groq_model.startswith("openai/gpt-oss-") else {}),
             temperature=0.3
         )
         return response.choices[0].message.content.strip()
@@ -178,10 +187,11 @@ TECHNICAL DOCUMENTATION:
             messages.append({"role": turn["role"], "content": turn["content"]})
         messages.append({"role": "user", "content": message})
 
-        response = self.groq_client.chat.completions.create(
+        response = self._complete(
             model=self.groq_model,
             messages=messages,
-            max_tokens=400,
+            max_completion_tokens=1536,
+            **({"reasoning_effort": "low"} if self.groq_model.startswith("openai/gpt-oss-") else {}),
             temperature=0.5
         )
         return response.choices[0].message.content.strip()
